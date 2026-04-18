@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+
+{% block title %}差距台账详情 - {{ reg_id }} - {% endblock %}
+
+{% block content %}
+<div class="card">
+    <h2>差距台账详情</h2>
+
+    <div style="display: flex; gap: 2rem; margin-bottom: 1.5rem; flex-wrap: wrap;">
+        <div>
+            <strong>注册号：</strong><span style="color: #1a73e8; font-size: 1.1rem;">{{ reg_id }}</span>
+        </div>
+        <div>
+            <strong>注册源：</strong>{{ reg_info.source }}
+        </div>
+        <div>
+            <strong>比对时间：</strong>{{ created_at }}
+        </div>
+    </div>
+
+    {% if reg_info.study_title %}
+    <div style="margin-bottom: 1.5rem;">
+        <strong>研究标题：</strong>{{ reg_info.study_title }}
+    </div>
+    {% endif %}
+</div>
+
+{% if gaps and gaps|length > 0 %}
+<div class="card">
+    <h2>差距记录</h2>
+
+    <div style="margin-bottom: 1rem;">
+        <button class="btn" onclick="showTable('markdown')">Markdown 格式</button>
+        <button class="btn btn-secondary" onclick="showTable('console')">控制台格式</button>
+        <button class="btn btn-secondary" onclick="exportToCsv()">导出 CSV</button>
+        <a href="{{ url_for('history_page') }}" class="btn btn-secondary">返回历史</a>
+    </div>
+
+    <div id="markdownView">
+        <pre style="background: #f8f9fa; padding: 1rem; border-radius: 4px; overflow-x: auto; font-size: 0.875rem;">{{ markdown_table }}</pre>
+    </div>
+
+    <div id="consoleView" style="display: none;">
+        <pre style="background: #1e1e1e; color: #d4d4d4; padding: 1rem; border-radius: 4px; overflow-x: auto; font-family: 'Consolas', monospace; font-size: 0.875rem; line-height: 1.4;">{{ console_output }}</pre>
+    </div>
+</div>
+
+<div class="card">
+    <h2>统计摘要</h2>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem;">
+        <div style="background: #f8f9fa; padding: 1rem; border-radius: 4px;">
+            <div style="font-size: 2rem; font-weight: bold; color: #1a73e8;">{{ stats.total_gaps }}</div>
+            <div style="color: #666;">总差距数</div>
+        </div>
+
+        {% if stats.by_type %}
+        <div style="background: #f8f9fa; padding: 1rem; border-radius: 4px;">
+            <div style="font-size: 0.875rem; color: #666; margin-bottom: 0.5rem;">按类型</div>
+            {% for gap_type, count in stats.by_type.items() %}
+            <div style="margin-bottom: 0.25rem;">{{ gap_type }}: <strong>{{ count }}</strong></div>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        {% if stats.by_severity %}
+        <div style="background: #f8f9fa; padding: 1rem; border-radius: 4px;">
+            <div style="font-size: 0.875rem; color: #666; margin-bottom: 0.5rem;">按严重程度</div>
+            {% for severity, count in stats.by_severity.items() %}
+            <div style="margin-bottom: 0.25rem;">
+                {% if severity == 'high' %}<span style="color: #dc3545;">高{% elif severity == 'medium' %}<span style="color: #ffc107;">中{% else %}<span style="color: #28a745;">低{% endif %}</span>: <strong>{{ count }}</strong>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        {% if stats.has_high_severity %}
+        <div style="background: #fff3cd; padding: 1rem; border-radius: 4px; border: 1px solid #ffeeba;">
+            <div style="color: #856404; font-weight: bold;">⚠️ 存在高严重程度差距</div>
+            <div style="color: #856404; font-size: 0.875rem; margin-top: 0.25rem;">请优先处理</div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% else %}
+<div class="card">
+    <div class="alert alert-success" style="margin-bottom: 0;">
+        <strong>未发现差距</strong> - 注册信息与材料一致
+    </div>
+    <div style="margin-top: 1rem;">
+        <a href="{{ url_for('history_page') }}" class="btn btn-secondary">返回历史</a>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_script %}
+<script>
+let currentView = 'markdown';
+
+function showTable(view) {
+    currentView = view;
+    document.getElementById('markdownView').style.display = view === 'markdown' ? 'block' : 'none';
+    document.getElementById('consoleView').style.display = view === 'console' ? 'block' : 'none';
+}
+
+function exportToCsv() {
+    const gaps = {{ gaps | tojson | safe }};
+
+    if (!gaps || gaps.length === 0) {
+        alert('没有差距记录可导出');
+        return;
+    }
+
+    let csv = '\ufeff';
+    csv += '序号,注册号,差距类型,注册值,材料值,差异描述,严重程度\n';
+
+    gaps.forEach(gap => {
+        const severity = gap.severity === 'high' ? '高' : gap.severity === 'medium' ? '中' : '低';
+        csv += `${gap.seq},"${gap.reg_id}","${gap.gap_type}","${gap.reg_value}","${gap.doc_value}","${gap.diff_description.replace(/"/g, '""')}","${severity}"\n`;
+    });
+
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `gap_ledger_{{ reg_id }}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+}
+</script>
+{% endblock %}

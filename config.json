@@ -1,0 +1,32 @@
+{
+  "clinicaltrials_gov": {
+    "api_base_url": "https://clinicaltrials.gov/api/v2/studies",
+    "api_version": "v2",
+    "timeout_seconds": 30,
+    "max_retries": 3
+  },
+  "chictr": {
+    "base_url": "http://www.chictr.org.cn/showproj",
+    "request_interval_seconds": 2,
+    "timeout_seconds": 30,
+    "max_retries": 3
+  },
+  "comparison": {
+    "sample_size_tolerance_percent": 10,
+    "endpoint_similarity_threshold": 0.7,
+    "eligibility_keyword_match_threshold": 0.6
+  },
+  "logging": {
+    "level": "INFO",
+    "log_dir": "logs",
+    "log_file_pattern": "irb_ledger_{date}.log"
+  },
+  "web": {
+    "default_port": 5001,
+    "host": "0.0.0.0",
+    "debug": false
+  },
+  "rate_limiting": {
+    "requests_per_minute": 60
+  }
+}

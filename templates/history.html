@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+
+{% block title %}历史记录 - 伦理审查材料与注册信息差距台账{% endblock %}
+
+{% block content %}
+<div class="card">
+    <h2>历史记录</h2>
+    <p style="color: #666; margin-bottom: 1.5rem;">查询历史比对记录，按注册号筛选或浏览全部记录。</p>
+
+    <form id="searchForm" class="form-inline" style="display: flex; gap: 1rem; align-items: flex-end;">
+        <div class="form-group" style="flex: 1;">
+            <label for="reg_id">注册号筛选</label>
+            <input type="text" id="reg_id" name="reg_id" placeholder="输入注册号（如 NCT00000001）">
+        </div>
+        <div class="form-group">
+            <label for="limit">显示条数</label>
+            <select id="limit" name="limit">
+                <option value="20">20 条</option>
+                <option value="50" selected>50 条</option>
+                <option value="100">100 条</option>
+            </select>
+        </div>
+        <button type="submit" class="btn">查询</button>
+        <button type="button" class="btn btn-secondary" onclick="resetSearch()">重置</button>
+    </form>
+</div>
+
+<div class="card">
+    <h2>查询结果</h2>
+    <div id="resultArea">
+        <p style="color: #888; text-align: center; padding: 2rem;">点击「查询」按钮查看历史记录</p>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_script %}
+<script>
+const searchForm = document.getElementById('searchForm');
+const resultArea = document.getElementById('resultArea');
+
+searchForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+
+    const regId = document.getElementById('reg_id').value.trim();
+    const limit = document.getElementById('limit').value;
+
+    let url = '/api/history?limit=' + encodeURIComponent(limit);
+    if (regId) {
+        url += '&reg_id=' + encodeURIComponent(regId);
+    }
+
+    try {
+        const response = await fetch(url);
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+            throw new Error(data.error || '查询失败');
+        }
+
+        displayResult(data);
+    } catch (err) {
+        resultArea.innerHTML = `
+            <div class="alert alert-error">查询失败: ${err.message}</div>
+        `;
+    }
+});
+
+function displayResult(data) {
+    if (!data.records || data.records.length === 0) {
+        resultArea.innerHTML = `
+            <p style="color: #888; text-align: center; padding: 2rem;">未找到历史记录</p>
+        `;
+        return;
+    }
+
+    let html = `
+        <p style="margin-bottom: 1rem; color: #666;">共找到 ${data.total} 条记录</p>
+        <table id="historyTable">
+            <thead>
+                <tr>
+                    <th>注册号</th>
+                    <th>注册源</th>
+                    <th>文档</th>
+                    <th>差距数</th>
+                    <th>统计</th>
+                    <th>比对时间</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody>
+    `;
+
+    data.records.forEach(record => {
+        const regTypeLabel = record.reg_type === 'nct' ? 'ClinicalTrials.gov' : 'ChiCTR';
+        const gapCountClass = record.gap_count > 0 ? 'severity-high' : 'severity-low';
+
+        // 解析统计摘要
+        const stats = record.gap_summary || {};
+        const statsText = stats.total_gaps !== undefined
+            ? `总计: ${stats.total_gaps}`
+            : '';
+
+        html += `
+            <tr>
+                <td><strong>${escapeHtml(record.reg_id)}</strong></td>
+                <td>${regTypeLabel}</td>
+                <td style="max-width: 150px; overflow: hidden; text-overflow: ellipsis;" title="${escapeHtml(record.doc_filename || '')}">
+                    ${escapeHtml(record.doc_filename || '-')}
+                </td>
+                <td class="${gapCountClass}">${record.gap_count}</td>
+                <td style="font-size: 0.85rem; color: #666;">${statsText}</td>
+                <td style="font-size: 0.85rem; color: #666;">${record.created_at}</td>
+                <td>
+                    <a href="/gap/${encodeURIComponent(record.reg_id)}" class="btn" style="padding: 0.25rem 0.75rem; font-size: 0.875rem;">查看详情</a>
+                </td>
+            </tr>
+        `;
+    });
+
+    html += `
+            </tbody>
+        </table>
+    `;
+
+    resultArea.innerHTML = html;
+}
+
+function escapeHtml(text) {
+    if (!text) return '';
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+function resetSearch() {
+    document.getElementById('reg_id').value = '';
+    document.getElementById('limit').value = '50';
+    resultArea.innerHTML = '<p style="color: #888; text-align: center; padding: 2rem;">点击「查询」按钮查看历史记录</p>';
+}
+
+// 页面加载时自动查询
+document.addEventListener('DOMContentLoaded', () => {
+    searchForm.dispatchEvent(new Event('submit'));
+});
+</script>
+
+<style>
+.form-inline {
+    flex-wrap: wrap;
+}
+.form-inline .form-group {
+    margin-bottom: 0;
+}
+</style>
+{% endblock %}

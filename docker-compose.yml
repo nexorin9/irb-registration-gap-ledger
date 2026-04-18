@@ -1,0 +1,44 @@
+# IRB Registration Gap Ledger - Docker Compose 配置
+# 伦理审查材料与临床试验注册信息差距台账
+
+services:
+  web:
+    build: .
+    container_name: irb-gap-ledger
+    ports:
+      - "${IRB_LEDGER_PORT:-5001}:5001"
+    environment:
+      - IRB_LEDGER_MODE=web
+      - IRB_LEDGER_HOST=0.0.0.0
+      - IRB_LEDGER_PORT=5001
+      - IRB_LEDGER_DEBUG=false
+      # 可选：配置代理（用于 ChiCTR 爬虫）
+      # - HTTP_PROXY=http://proxy:8080
+      # - HTTPS_PROXY=http://proxy:8080
+      # 可选：ClinicalTrials.gov API Key
+      # - CTGOV_API_KEY=your_api_key
+    volumes:
+      # 挂载数据目录（保留历史记录和输出文件）
+      - ./data:/app/data
+      # 挂载日志目录
+      - ./logs:/app/logs
+      # 挂载配置文件（可选，使用本地配置覆盖镜像内配置）
+      # - ./config.json:/app/config.json:ro
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5001/')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # 可选：代理服务（仅在需要代理时启用）
+  # proxy:
+  #   image: climbcat/zhihu-archor:latest
+  #   container_name: irb-proxy
+  #   ports:
+  #     - "7890:7890"
+  #   environment:
+  #     - HTTP_PROXY=http://localhost:7890
+  #     - HTTPS_PROXY=http://localhost:7890
+  #   restart: unless-stopped

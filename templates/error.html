@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+
+{% block title %}错误 {{ code }} - 伦理审查材料与注册信息差距台账{% endblock %}
+
+{% block content %}
+<div class="card" style="text-align: center; padding: 3rem;">
+    <div style="font-size: 4rem; font-weight: bold; color: #dc3545; margin-bottom: 1rem;">{{ code }}</div>
+    <h2 style="color: #333; margin-bottom: 1rem;">{{ error }}</h2>
+    <p style="color: #666; margin-bottom: 2rem;">抱歉，发生了错误。请返回首页或稍后重试。</p>
+    <div style="display: flex; gap: 1rem; justify-content: center;">
+        <a href="{{ url_for('index') }}" class="btn">返回首页</a>
+        <a href="{{ url_for('history_page') }}" class="btn btn-secondary">历史记录</a>
+    </div>
+</div>
+{% endblock %}

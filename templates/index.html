@@ -1,0 +1,255 @@
+{% extends "base.html" %}
+
+{% block title %}单条比对 - 伦理审查材料与注册信息差距台账{% endblock %}
+
+{% block content %}
+<div class="card">
+    <h2>单条比对</h2>
+    <p style="color: #666; margin-bottom: 1.5rem;">上传伦理审查材料（知情同意书、研究方案），与临床试验注册信息进行字段级比对，输出差距台账供伦理办加速初审。</p>
+
+    <form id="compareForm" enctype="multipart/form-data">
+        <div class="form-group">
+            <label for="reg_type">注册源</label>
+            <select id="reg_type" name="reg_type" required>
+                <option value="nct">ClinicalTrials.gov (NCT号)</option>
+                <option value="chictr">ChiCTR (中国临床试验注册中心)</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label for="reg_id">注册号</label>
+            <input type="text" id="reg_id" name="reg_id" placeholder="如: NCT00000001 或 ChiCTR2000029487" required>
+        </div>
+
+        <div class="form-group">
+            <label for="doc_file">伦理材料文件</label>
+            <input type="file" id="doc_file" name="doc_file" accept=".docx,.pdf" required>
+            <small style="color: #888; display: block; margin-top: 0.25rem;">支持 .docx 和 .pdf 格式</small>
+        </div>
+
+        <button type="submit" class="btn" id="submitBtn">提交比对</button>
+        <button type="button" class="btn btn-secondary" onclick="resetForm()">重置</button>
+    </form>
+
+    <div id="resultArea" style="display: none; margin-top: 2rem;">
+        <h3 style="color: #1a73e8; margin-bottom: 1rem;">比对结果</h3>
+        <div id="resultContent"></div>
+    </div>
+
+    <div id="errorArea" style="display: none; margin-top: 1rem;">
+        <div class="alert alert-error" id="errorMessage"></div>
+    </div>
+</div>
+
+<div class="card" style="background: #f8f9fa;">
+    <h2>使用说明</h2>
+    <ol style="padding-left: 1.5rem; color: #555;">
+        <li style="margin-bottom: 0.5rem;">选择注册源（ClinicalTrials.gov 或 ChiCTR）</li>
+        <li style="margin-bottom: 0.5rem;">输入对应的注册号</li>
+        <li style="margin-bottom: 0.5rem;">上传伦理审查材料文件（支持 .docx 和 .pdf）</li>
+        <li style="margin-bottom: 0.5rem;">点击「提交比对」开始分析</li>
+        <li>系统将自动从注册平台获取信息，从材料中抽取关键条款，进行比对并输出差距台账</li>
+    </ol>
+</div>
+{% endblock %}
+
+{% block extra_script %}
+<script>
+const form = document.getElementById('compareForm');
+const resultArea = document.getElementById('resultArea');
+const resultContent = document.getElementById('resultContent');
+const errorArea = document.getElementById('errorArea');
+const errorMessage = document.getElementById('errorMessage');
+const submitBtn = document.getElementById('submitBtn');
+
+form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+
+    const formData = new FormData(form);
+    submitBtn.disabled = true;
+    submitBtn.textContent = '处理中...';
+    resultArea.style.display = 'none';
+    errorArea.style.display = 'none';
+
+    try {
+        const response = await fetch('/api/compare', {
+            method: 'POST',
+            body: formData
+        });
+
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+            throw new Error(data.error || '比对失败');
+        }
+
+        displayResult(data);
+    } catch (err) {
+        errorArea.style.display = 'block';
+        errorMessage.textContent = err.message;
+    } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = '提交比对';
+    }
+});
+
+function displayResult(data) {
+    resultArea.style.display = 'block';
+
+    const stats = data.stats;
+    const gaps = data.gaps;
+
+    let html = `
+        <div class="alert alert-success">
+            <strong>比对完成</strong> - 注册号: ${data.reg_id} | 发现 ${data.gap_count} 条差距记录
+        </div>
+    `;
+
+    if (stats.has_high_severity) {
+        html += `
+            <div class="alert alert-warning">
+                <strong>警告</strong>：存在高严重程度差距，请优先关注
+            </div>
+        `;
+    }
+
+    if (gaps && gaps.length > 0) {
+        html += `
+            <table id="gapTable">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>注册号</th>
+                        <th>差距类型</th>
+                        <th>注册值</th>
+                        <th>材料值</th>
+                        <th>差异描述</th>
+                        <th>严重程度</th>
+                    </tr>
+                </thead>
+                <tbody>
+        `;
+
+        gaps.forEach(gap => {
+            const severityClass = gap.severity === 'high' ? 'severity-high' :
+                                  gap.severity === 'medium' ? 'severity-medium' : 'severity-low';
+            const severityLabel = gap.severity === 'high' ? '高' :
+                                   gap.severity === 'medium' ? '中' : '低';
+
+            html += `
+                <tr>
+                    <td>${gap.seq}</td>
+                    <td>${gap.reg_id}</td>
+                    <td>${gap.gap_type}</td>
+                    <td>${escapeHtml(gap.reg_value)}</td>
+                    <td>${escapeHtml(gap.doc_value)}</td>
+                    <td>${escapeHtml(gap.diff_description)}</td>
+                    <td class="${severityClass}">${severityLabel}</td>
+                </tr>
+            `;
+        });
+
+        html += `
+                </tbody>
+            </table>
+            <div style="margin-top: 1rem;">
+                <button class="btn" onclick="exportToMarkdown()">导出 Markdown</button>
+                <button class="btn btn-secondary" onclick="exportToCsv()">导出 CSV</button>
+                <a href="/gap/${data.reg_id}" class="btn btn-secondary">查看详情页</a>
+            </div>
+        `;
+    } else {
+        html += `
+            <div class="alert alert-success">
+                <strong>未发现差距</strong> - 注册信息与材料一致
+            </div>
+        `;
+    }
+
+    // 统计摘要
+    if (stats) {
+        html += `
+            <div style="margin-top: 1.5rem; padding: 1rem; background: #f8f9fa; border-radius: 4px;">
+                <h4 style="margin-bottom: 0.5rem;">统计摘要</h4>
+                <p><strong>总差距数：</strong>${stats.total_gaps}</p>
+                <p><strong>按类型：</strong>${
+                    Object.entries(stats.by_type || {})
+                        .map(([k, v]) => `${k}: ${v}`)
+                        .join(', ') || '无'
+                }</p>
+                <p><strong>按严重程度：</strong>${
+                    Object.entries(stats.by_severity || {})
+                        .map(([k, v]) => {
+                            const label = k === 'high' ? '高' : k === 'medium' ? '中' : '低';
+                            return `${label}: ${v}`;
+                        })
+                        .join(', ') || '无'
+                }</p>
+            </div>
+        `;
+    }
+
+    resultContent.innerHTML = html;
+
+    // 存储结果供导出使用
+    window.lastResult = data;
+}
+
+function escapeHtml(text) {
+    if (!text) return '';
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+function exportToMarkdown() {
+    if (!window.lastResult || !window.lastResult.gaps) return;
+
+    const gaps = window.lastResult.gaps;
+    let md = `# 差距台账\n\n`;
+    md += `**注册号**: ${window.lastResult.reg_id}\n\n`;
+    md += `| # | 注册号 | 差距类型 | 注册值 | 材料值 | 差异描述 | 严重程度 |\n`;
+    md += `|---|--------|----------|--------|--------|----------|----------|\n`;
+
+    gaps.forEach(gap => {
+        const severity = gap.severity === 'high' ? '高' : gap.severity === 'medium' ? '中' : '低';
+        md += `| ${gap.seq} | ${gap.reg_id} | ${gap.gap_type} | ${gap.reg_value} | ${gap.doc_value} | ${gap.diff_description} | ${severity} |\n`;
+    });
+
+    downloadFile(md, `gap_ledger_${window.lastResult.reg_id}.md`, 'text/markdown');
+}
+
+function exportToCsv() {
+    if (!window.lastResult || !window.lastResult.gaps) return;
+
+    const gaps = window.lastResult.gaps;
+    let csv = '\ufeff'; // BOM for UTF-8
+    csv += '序号,注册号,差距类型,注册值,材料值,差异描述,严重程度\n';
+
+    gaps.forEach(gap => {
+        const severity = gap.severity === 'high' ? '高' : gap.severity === 'medium' ? '中' : '低';
+        csv += `${gap.seq},"${gap.reg_id}","${gap.gap_type}","${gap.reg_value}","${gap.doc_value}","${gap.diff_description.replace(/"/g, '""')}","${severity}"\n`;
+    });
+
+    downloadFile(csv, `gap_ledger_${window.lastResult.reg_id}.csv`, 'text/csv');
+}
+
+function downloadFile(content, filename, mimeType) {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+}
+
+function resetForm() {
+    form.reset();
+    resultArea.style.display = 'none';
+    errorArea.style.display = 'none';
+}
+</script>
+{% endblock %}

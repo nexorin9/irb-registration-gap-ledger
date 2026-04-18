@@ -1,0 +1,177 @@
+{% extends "base.html" %}
+
+{% block title %}批量比对 - 伦理审查材料与注册信息差距台账{% endblock %}
+
+{% block content %}
+<div class="card">
+    <h2>批量比对</h2>
+    <p style="color: #666; margin-bottom: 1.5rem;">上传批量文件（CSV 或 ZIP 包），批量处理多个伦理材料与注册信息的差距比对。</p>
+
+    <form id="batchForm" enctype="multipart/form-data">
+        <div class="form-group">
+            <label for="batch_file">批量文件</label>
+            <input type="file" id="batch_file" name="batch_file" accept=".csv,.zip" required>
+            <small style="color: #888; display: block; margin-top: 0.25rem;">
+                支持 CSV 文件或包含 CSV 和文档的 ZIP 包
+            </small>
+        </div>
+
+        <button type="submit" class="btn" id="submitBtn">开始批量处理</button>
+    </form>
+
+    <div id="resultArea" style="display: none; margin-top: 2rem;">
+        <h3 style="color: #1a73e8; margin-bottom: 1rem;">批量处理结果</h3>
+        <div id="resultContent"></div>
+    </div>
+
+    <div id="errorArea" style="display: none; margin-top: 1rem;">
+        <div class="alert alert-error" id="errorMessage"></div>
+    </div>
+</div>
+
+<div class="card" style="background: #f8f9fa;">
+    <h2>CSV 格式说明</h2>
+    <p style="margin-bottom: 1rem;">CSV 文件应包含以下列（必选一列注册号）：</p>
+    <table>
+        <thead>
+            <tr>
+                <th>列名</th>
+                <th>说明</th>
+                <th>必填</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td>nct</td>
+                <td>ClinicalTrials.gov 注册号（如 NCT00000001）</td>
+                <td>与 chictr_reg_id 二选一</td>
+            </tr>
+            <tr>
+                <td>chictr_reg_id</td>
+                <td>ChiCTR 注册号（如 ChiCTR2000029487）</td>
+                <td>与 nct 二选一</td>
+            </tr>
+            <tr>
+                <td>doc_path</td>
+                <td>伦理材料文件路径（支持相对路径或绝对路径）</td>
+                <td>必填</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <h3 style="margin-top: 1.5rem; color: #555;">CSV 示例</h3>
+    <pre style="background: #e9ecef; padding: 1rem; border-radius: 4px; overflow-x: auto; margin-top: 0.5rem;">
+nct,chictr_reg_id,doc_path
+NCT00000001,,/path/to/protocol.docx
+,ChiCTR2000029487,./consent.pdf
+NCT00000002,,C:/ethics_docs/study1.docx</pre>
+</div>
+
+<div class="card" style="background: #f8f9fa;">
+    <h2>ZIP 包格式说明</h2>
+    <p style="margin-bottom: 1rem;">ZIP 包应包含：</p>
+    <ul style="padding-left: 1.5rem; color: #555;">
+        <li style="margin-bottom: 0.5rem;">一个 CSV 文件（必选）</li>
+        <li style="margin-bottom: 0.5rem;">CSV 中引用的文档文件</li>
+    </ul>
+    <p style="color: #666; margin-top: 1rem;">示例结构：</p>
+    <pre style="background: #e9ecef; padding: 1rem; border-radius: 4px; overflow-x: auto; margin-top: 0.5rem;">
+batch.zip
+├── batch.csv          # CSV 配置文件
+├── protocol_001.docx  # 伦理材料文件
+├── protocol_002.pdf
+└── consent_001.docx</pre>
+</div>
+{% endblock %}
+
+{% block extra_script %}
+<script>
+const form = document.getElementById('batchForm');
+const resultArea = document.getElementById('resultArea');
+const resultContent = document.getElementById('resultContent');
+const errorArea = document.getElementById('errorArea');
+const errorMessage = document.getElementById('errorMessage');
+const submitBtn = document.getElementById('submitBtn');
+
+form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+
+    const formData = new FormData(form);
+    submitBtn.disabled = true;
+    submitBtn.textContent = '处理中...';
+    resultArea.style.display = 'none';
+    errorArea.style.display = 'none';
+
+    try {
+        const response = await fetch('/api/batch', {
+            method: 'POST',
+            body: formData
+        });
+
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+            throw new Error(data.error || '批量处理失败');
+        }
+
+        displayResult(data);
+    } catch (err) {
+        errorArea.style.display = 'block';
+        errorMessage.textContent = err.message;
+    } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = '开始批量处理';
+    }
+});
+
+function displayResult(data) {
+    resultArea.style.display = 'block';
+
+    let html = `
+        <div class="alert alert-success">
+            <strong>批量处理完成</strong> - 成功 ${data.success_count}/${data.total} 条
+        </div>
+    `;
+
+    if (data.results && data.results.length > 0) {
+        html += `
+            <table id="batchTable">
+                <thead>
+                    <tr>
+                        <th>行号</th>
+                        <th>注册号</th>
+                        <th>状态</th>
+                        <th>差距数</th>
+                        <th>备注</th>
+                    </tr>
+                </thead>
+                <tbody>
+        `;
+
+        data.results.forEach(result => {
+            const statusClass = result.status === 'success' ? 'severity-low' :
+                                 result.status === 'failed' ? 'severity-high' : 'severity-medium';
+            const statusLabel = result.status === 'success' ? '成功' :
+                                result.status === 'failed' ? '失败' : '跳过';
+
+            html += `
+                <tr>
+                    <td>${result.row}</td>
+                    <td>${result.reg_id || '-'}</td>
+                    <td class="${statusClass}">${statusLabel}</td>
+                    <td>${result.gap_count !== undefined ? result.gap_count : '-'}</td>
+                    <td>${result.reason || '-'}</td>
+                </tr>
+            `;
+        });
+
+        html += `
+                </tbody>
+            </table>
+        `;
+    }
+
+    resultContent.innerHTML = html;
+}
+</script>
+{% endblock %}

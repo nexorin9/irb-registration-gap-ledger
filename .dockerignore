@@ -1,0 +1,50 @@
+# Docker ignore
+# 排除不需要进入镜像的文件
+
+# Python 缓存
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# 虚拟环境
+venv/
+.venv/
+env/
+.env
+
+# IDE 和编辑器
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Git
+.git/
+.gitignore
+
+# 运行时文件
+logs/
+*.log
+*.tmp
+*.temp
+
+# 数据库文件
+*.db
+*.sqlite
+
+# 构建产物
+dist/
+build/
+*.egg-info/
+
+# 测试覆盖率
+htmlcov/
+.coverage
+coverage/
